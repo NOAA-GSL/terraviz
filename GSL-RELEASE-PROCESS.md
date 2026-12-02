@@ -24,6 +24,24 @@ testing does not touch release data. GitHub Actions is the only deploy
 path; Cloudflare's own Git-triggered builds are switched off on both
 projects.
 
+### What the test site is for
+
+The test site is for viewing and verifying: it shows that a change
+builds, deploys and displays correctly against a copy of the release
+catalog before it goes to `main`. It deliberately holds no storage keys,
+no GitHub dispatch token and no analytics token, so three things do not
+work there and cannot be tested there:
+
+- uploading assets from the publisher portal;
+- starting workflow runs or transcodes;
+- the analytics export.
+
+This is by design. The test site reads its media from the release
+bucket, and the workflows always report to the release site, so giving
+the test site those credentials would let a test action change release
+data. Changes to uploads, workflows or the analytics export are reviewed
+in the pull request and checked on the release site after deployment.
+
 ## How a change moves
 
 Every commit needs a DCO sign-off (`git commit -s`). The `DCO` check is
