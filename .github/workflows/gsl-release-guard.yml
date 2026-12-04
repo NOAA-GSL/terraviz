@@ -1,0 +1,61 @@
+# GSL-owned guard for pull requests into `main`.
+#
+# Only two kinds of pull request may target `main` (see
+# GSL-RELEASE-PROCESS.md):
+#
+#   staging   -> main    the release
+#   hotfix/*  -> main    a documented urgent fix
+#
+# Rulesets cannot restrict the source branch of a pull request, so this
+# check does it. It fails for any other source branch and for any pull
+# request that comes from a fork. It only blocks a merge once
+# "Release Guard / Source Branch" is listed as a required check in the
+# "Main Protection" ruleset.
+#
+# Why `pull_request_target`: GitHub then runs the copy of this file that is
+# on `main`, not the copy in the pull request, so a pull request cannot edit
+# the check to pass itself. That trigger is safe here because the job checks
+# out no code, uses no actions, reads no secrets and has no token
+# permissions. Do not add a checkout step or a secret to this file.
+#
+# The branch name is written by whoever opened the pull request, so it is
+# passed to the script through `env` and never placed in the script text.
+#
+# This is a new file; no upstream workflow is edited, so upstream syncs do
+# not conflict with it.
+name: GSL Release Guard
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  source-branch:
+    name: Release Guard / Source Branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the source branch
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          if [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+            echo "::error::Pull requests into main must come from a branch in $BASE_REPO, not from a fork. Open this pull request into staging instead."
+            exit 1
+          fi
+
+          case "$HEAD_REF" in
+            staging | hotfix/?*)
+              echo "Source branch '$HEAD_REF' is allowed to target main."
+              ;;
+            *)
+              echo "::error::Only 'staging' (the release) or a 'hotfix/' branch may open a pull request into main. Retarget this pull request to staging. See GSL-RELEASE-PROCESS.md."
+              exit 1
+              ;;
+          esac
