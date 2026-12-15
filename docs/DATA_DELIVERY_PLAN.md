@@ -143,7 +143,7 @@ row says what exists and what it is good for outside TerraViz.
 | **Events** — approved current events with geometry and linked datasets | `GET /api/v1/events` (`functions/api/v1/events.ts`) | Custom JSON, not GeoJSON. A GIS tool cannot read it without a converter. |
 | **Embed** — the whole app in an iframe, minimal chrome | `?embed=1` (`EMBED_URL_GRAMMAR.md`), governed by the node's embedding policy (`src/types/node-embedding.ts`) | The TerraViz experience inside another page: a Hub site, a StoryMap, a WordPress page. |
 | **Output page, web mode** — a 2:1 equirectangular frame rendered for a sphere's texture, steered by URL | `output.html` (`src/output/webMode.ts`, `EMBED_URL_GRAMMAR.md` §The output page) | Built for Second Life media-on-a-prim (`SECOND_LIFE_COMPAT.md` §7). Any host that drapes a web page over a sphere can use it. |
-| **Zip download** — a dataset's assets plus a `manifest.json` | `src/services/zipDownloadService.ts` (web only) | Offline copies for a person; not an API. |
+| **Zip download** — a dataset's assets plus a `manifest.json`, and a `NOTICE.txt` when the dataset shows a data notice | `src/services/zipDownloadService.ts` (web only) | Offline copies for a person; not an API. |
 
 Two facts from this table shape everything after it.
 
@@ -777,8 +777,17 @@ dimensions.
   outside the dataset's span stays a 404.
 
 Living under `/api/v1/` puts the service inside the node's existing
-versioned surface: a breaking change is a `/v2/`, and the contract is
-pinned in `docs/protocol/` the way STAC's is (§8).
+versioned surface, and the contract is pinned in `docs/protocol/` the
+way STAC's is (§8). A tile has no version marker inside its data, so
+a breaking change to the service is a change to its route
+(`docs/protocol/README.md` §Versioning). Which route is open, for the
+service's own review: a version segment of its own (the exhibit
+reads' `/api/exhibit/v2/` is the precedent) costs one service's
+routes, while the node's whole `/api/v2/` prefix brings its retirement
+window with it. A segment of its own sits beside the routes' `1.0.0`,
+never in place of it: that is OGC WMTS's version in its RESTful URL
+pattern, and bumping it would claim a WMTS version that does not
+exist.
 
 ### 5.3 Time
 

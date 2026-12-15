@@ -6,6 +6,7 @@
  */
 
 import type { ColorScale, RenderEncoding } from './color-scale'
+import type { DataNotice } from './data-notice'
 import type { DisplayColorScale } from './unit-scale'
 // Imported rather than restated so the telemetry `mode` field cannot
 // name a geometry the wire format does not have (or miss one it
@@ -187,6 +188,17 @@ export interface Dataset {
    * `dataLink`.
    */
   frames?: DatasetFrames
+
+  /**
+   * The operator's data notice for this dataset
+   * (`docs/DATA_DISCLAIMER_PLAN.md`), shown by the strip on the info
+   * panel and the catalog's markers whenever the dataset is on screen.
+   * Read from the wire with `parseDataNoticeForReader`, never the
+   * producer's strict parse. Absent when the record carried none, which
+   * claims nothing about the data's fitness for use: the `legacy` SOS
+   * source never carries one.
+   */
+  dataNotice?: DataNotice
 
   /**
    * Which SOS catalog surface(s) this dataset is published on.
@@ -409,8 +421,15 @@ export interface GlobeRenderer {
   setVideoTexture(video: HTMLVideoElement, options?: DatasetOverlayOptions): VideoTextureHandle
   flyTo(lat: number, lon: number, altitude?: number): void | Promise<void>
   toggleAutoRotate(): boolean
+  /** `volume` is the voxel under the pointer over a 3D volume, `'unread'`
+   *  where one shows but could not be read (with `lat` / `lng` `NaN`), or
+   *  `null` for the surface: a `VolumeReadout`, which
+   *  `MapRenderer.setLatLngCallbacks` declares. It is `unknown` here
+   *  because `functions/` compiles this barrel, and naming the type would
+   *  bring the volume pass, and through `datasetProbe` the i18n runtime,
+   *  into that build. */
   setLatLngCallbacks(
-    onUpdate: (lat: number, lng: number) => void,
+    onUpdate: (lat: number, lng: number, volume?: unknown) => void,
     onClear: () => void,
   ): void
   setCanvasDescription(text: string): void
@@ -536,6 +555,10 @@ export type ChatAction =
       /** The dataset the frame came from, not whatever app state
        *  believes is loaded (see `2ca7417`). */
       dataset?: string
+      /** That dataset's id, from the frame's own options, so the app
+       *  can draw its data notice under the reply (`chatNotice.ts`).
+       *  Absent in a session saved before it was added. */
+      datasetId?: string
     }
   /**
    * Load a single frame from a Phase 3pg image-sequence dataset.
@@ -606,6 +629,12 @@ export interface ChatMessage {
   role: ChatRole
   text: string
   actions?: ChatAction[]
+  /** Datasets the reply offered, loaded or measured that no action on
+   *  it names: one it loaded by itself (an `auto-load`, which has no
+   *  action), and those whose actions the chat removed when the visitor
+   *  pressed Load. Kept so the reply's data notice line stays
+   *  (`chatNotice.ts`). */
+  noticeDatasetIds?: string[]
   timestamp: number
   /** LLM context that produced this response (docent messages only, in-memory only) */
   llmContext?: LLMContextSnapshot
@@ -1203,7 +1232,11 @@ export type TourTaskType = string // closed enum of TourTaskDef.type values; enf
 export type TourOutcome = 'completed' | 'abandoned' | 'error'
 export type VrMode = 'ar' | 'vr'
 export type VrExitReason = 'user' | 'error' | 'session_lost'
-export type VrGesture = 'drag' | 'pinch' | 'thumbstick_zoom' | 'flick_spin' | 'hud_tap'
+/** `hud_tap` is a press on one of the HUD's buttons; `notice_tap` a
+ *  press on the data notice's bar or text panel under and over it
+ *  (`docs/DATA_DISCLAIMER_PLAN.md` Phase 3b), counted apart from
+ *  2026-12-14. */
+export type VrGesture = 'drag' | 'pinch' | 'thumbstick_zoom' | 'flick_spin' | 'hud_tap' | 'notice_tap'
 /** Specular-strength presets surfaced in Tools → Display (§7.2). */
 export type SpecularPreset = 'none' | 'default' | 'comfortable'
 /** `'output'` is every error the output page reports in web mode, its

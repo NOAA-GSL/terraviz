@@ -21,6 +21,8 @@
 import type * as THREE from 'three'
 import { createVrScene, type VrSceneHandle, type VrDatasetTexture } from './vrScene'
 import { createVrHud, type VrHudHandle } from './vrHud'
+import { vrNoticeEntries, type VrNoticeEntry } from './vrDataNotice'
+import type { PanelNotice } from '../ui/dataNoticeUI'
 import { createVrBrowse, type VrBrowseHandle } from './vrBrowse'
 import { createVrTourControls, type VrTourControlsHandle } from './vrTourControls'
 import { createVrTourOverlay, type VrTourOverlayHandle } from './vrTourOverlay'
@@ -37,7 +39,9 @@ import {
 } from './datasetProbe'
 import { getSharedLumaSampler } from './glLumaSampler'
 import { createVrZoomOverlay, type VrZoomOverlayHandle } from '../ui/vrZoomOverlay'
-import { MAX_GLOBE_SCALE, MIN_GLOBE_SCALE } from './vrScene'
+import { GLOBE_RADIUS, MAX_GLOBE_SCALE, MIN_GLOBE_SCALE } from './vrScene'
+import type { VrVolumeHandle, VrVolumeOptions, VrVolumeSource } from './vrVolume'
+import type { VrFrameStatsHandle } from './vrFrameStats'
 import { createVrPlacement, liftedPlacementPosition, type VrPlacementHandle } from './vrPlacement'
 import {
   clearPersistedAnchorHandle,
@@ -79,6 +83,55 @@ const VR_PROBE_INTERVAL_MS = 100
 /** -1, not 0: the XR clock legitimately reads 0 on the first frame. */
 let vrProbeLastAt = -1
 let vrProbeLastValue: string | null = null
+
+/** How often the HUD reads the notices on the globes, at most, while
+ *  the primary dataset stays the same: reading them allocates, and
+ *  while a picture is still up from another dataset, looks it up in
+ *  the catalog. A change of primary dataset reads them at once, so a
+ *  new title never shows beside the last dataset's notice. */
+const VR_NOTICE_POLL_MS = 250
+
+/** The HUD's notice entries, rebuilt only when what they are built
+ *  from changes, since building them formats lists and plurals. The
+ *  comparison is shallow, with no string built per frame: a notice is
+ *  the dataset's own object, so a reworded one from a catalog reload is
+ *  a new object. */
+let vrNoticeInputs: { panelCount: number; primary: number; title: string | null; noticed: readonly PanelNotice[] } | null = null
+let vrNoticeEntriesCache: VrNoticeEntry[] = []
+/** -1, not 0: the XR clock legitimately reads 0 on the first frame. */
+let vrNoticePolledAt = -1
+
+function sameNotices(a: readonly PanelNotice[], b: readonly PanelNotice[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]
+    const y = b[i]
+    if (x.slot !== y.slot || x.datasetId !== y.datasetId || x.title !== y.title || x.notice !== y.notice || x.lingering !== y.lingering) return false
+  }
+  return true
+}
+
+function hudNoticeEntries(ctx: VrSessionContext, panelCount: number, now: number): VrNoticeEntry[] {
+  const primary = ctx.getPrimaryIndex()
+  const title = ctx.getDatasetTitle()
+  const last = vrNoticeInputs
+  const sameFrame = last !== null && last.panelCount === panelCount && last.primary === primary && last.title === title
+  if (sameFrame && vrNoticePolledAt >= 0 && now - vrNoticePolledAt < VR_NOTICE_POLL_MS) return vrNoticeEntriesCache
+  vrNoticePolledAt = now
+  const noticed = ctx.getDataNotices()
+  if (!sameFrame || !sameNotices(last.noticed, noticed)) {
+    vrNoticeInputs = { panelCount, primary, title, noticed }
+    vrNoticeEntriesCache = vrNoticeEntries(noticed, panelCount, primary, title)
+  }
+  return vrNoticeEntriesCache
+}
+
+/** Forget the cached entries so a new session starts clean. */
+function resetHudNotices(): void {
+  vrNoticeInputs = null
+  vrNoticeEntriesCache = []
+  vrNoticePolledAt = -1
+}
 
 /** Forget the cached reading so a new session starts clean. */
 function resetVrProbe(): void {
@@ -161,6 +214,13 @@ export interface VrSessionContext {
    * `getDatasetTitle()` for human display. */
   getDatasetId(): string | null
   /**
+   * Every operator data notice the globes answer for, each panel's, as
+   * the 2D notice strip collects them (`noticesOnScreen`): drawn on the
+   * HUD's notice bar (`docs/DATA_DISCLAIMER_PLAN.md`, Phase 3b). Polled
+   * per XR frame, so cheap; an empty list draws no bar.
+   */
+  getDataNotices(): readonly PanelNotice[]
+  /**
    * Formatted time-label string for the current primary dataset —
    * mirrors the 2D `#time-label` overlay (e.g. `"2023-06-15"` or
    * `"2023-06-15 18:00"` for sub-daily). null when the dataset
@@ -212,6 +272,13 @@ export interface VrSessionContext {
   getPanelTexture(slot: number): VrDatasetTexture | null
   /** Dataset title for a specific slot, for per-panel labels; null if no dataset. */
   getPanelTitle(slot: number): string | null
+  /**
+   * The 3D volume on a panel (`docs/VOLUMETRIC_DATA_PLAN.md` Part 5), or
+   * null. Polled per XR frame for the primary, so cheap: the same object
+   * while nothing about the volume changes, and a new `view` object
+   * whenever its view does. Only the primary globe draws one (Phase 3a).
+   */
+  getPanelVolume(slot: number): VrPanelVolume | null
 
   // --- Phase 3: in-VR browse ---
   /** Full dataset catalog for the browse panel. */
@@ -239,6 +306,16 @@ export interface VrSessionContext {
 
   /** Optional — fired after the session ends + resources are torn down. */
   onSessionEnd?: () => void
+}
+
+/** A panel's 3D volume as the VR session draws it (`vrVolume.ts`). */
+export interface VrPanelVolume extends VrVolumeSource {
+  /** The volume's title, for the HUD when no dataset names the globe
+   *  (the dev fixture is not a dataset). */
+  title: string
+  /** Its disclosure: the flat globe's chip as it reads with terrain off,
+   *  since the VR globe draws no terrain (`volumeChipLabel`). */
+  label: string
 }
 
 /**
@@ -929,6 +1006,8 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
     panelCount: ctx.getPanelCount(),
     primaryIndex: ctx.getPrimaryIndex(),
     browseOpen: browse.isVisible(),
+    // -1: before the XR clock starts; the first frame reads them again.
+    dataNotices: hudNoticeEntries(ctx, ctx.getPanelCount(), -1),
   })
 
   // XRControllerModelFactory was imported earlier (before scene
@@ -1063,6 +1142,13 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
         // feeds `hud.setState({ browseOpen })` each frame, so the
         // next render shows the button in its active-state color.
         browse.setVisible(!browse.isVisible())
+      } else if (action === 'notice') {
+        // The data notice bar: open or close the operator's full text
+        // (`vrDataNotice.ts`).
+        hud.toggleNotice()
+      } else if (action === 'notice-next') {
+        // The open text panel: its next page, or closed after the last.
+        hud.advanceNotice()
       } else if (action === 'exit-vr') {
         // Programmatic exit — fires the 'end' event, which routes
         // through the same teardown path as headset-initiated exits.
@@ -1191,6 +1277,87 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
     hitTestSource,
   }
 
+  // --- The 3D volume (docs/VOLUMETRIC_DATA_PLAN.md Part 5, Phase 3a) ---
+  // Its module is loaded on the first frame the primary globe has a
+  // volume, never at entry: the march's shader is long and most sessions
+  // show none, and its program compiles in the background where the
+  // browser allows (`createVrVolume`). A module or pass that cannot load,
+  // or a volume the pass cannot draw, is logged once and the session
+  // carries on without it. The HUD's disclosure strip and the title
+  // fallback follow what the last frame drew (`drawing`), so they never
+  // name a volume that is not on the globe.
+  //
+  // The dev server's `?vrVolumeScale=` (the march's resolution against an
+  // eye's, 0 to 1) and `?vrVolumeSteps=` (the steps every ray takes) time
+  // other settings in the real scene, and `?vrStats` shows the
+  // frame-time readout (`vrFrameStats.ts`) that Phase 3's gate reads.
+  const devParams = import.meta.env.DEV ? new URLSearchParams(window.location.search) : null
+  const volumeOptions: VrVolumeOptions = {}
+  if (devParams) {
+    const scale = Number(devParams.get('vrVolumeScale'))
+    if (scale > 0 && scale <= 1) volumeOptions.scale = scale
+    const steps = Number(devParams.get('vrVolumeSteps'))
+    if (Number.isInteger(steps) && steps >= 1 && steps <= 512) volumeOptions.steps = steps
+  }
+  let volumeModule: typeof import('./vrVolume') | null = null
+  let volumeLoading = false
+  let volumeUnavailable = false
+  let volume: VrVolumeHandle | null = null
+  let volumeFailureLogged: string | null = null
+  /** Ask for `source` on the primary globe, or none. What shows is
+   *  what the next `march` draws. */
+  const syncVolume = (source: VrPanelVolume | null): void => {
+    if (!source) {
+      volume?.setSource(null)
+      return
+    }
+    if (!volume) {
+      if (volumeUnavailable) return
+      if (!volumeModule) {
+        if (!volumeLoading) {
+          volumeLoading = true
+          import('./vrVolume').then(
+            (m) => {
+              volumeLoading = false
+              volumeModule = m
+            },
+            (e) => {
+              volumeLoading = false
+              volumeUnavailable = true
+              logger.warn('[VR] volume module did not load:', e)
+            },
+          )
+        }
+        return
+      }
+      try {
+        volume = volumeModule.createVrVolume(THREE_, renderer, volumeOptions)
+      } catch (e) {
+        volumeUnavailable = true
+        logger.warn('[VR] volume pass unavailable:', e)
+        return
+      }
+      scene.scene.add(volume.mesh)
+    }
+    volume.setSource(source)
+    const failure = volume.failure
+    if (failure && failure !== volumeFailureLogged) logger.warn('[VR] volume not shown:', failure)
+    volumeFailureLogged = failure
+  }
+  let frameStats: VrFrameStatsHandle | null = null
+  if (devParams?.has('vrStats')) {
+    import('./vrFrameStats').then(
+      (m) => {
+        if (active?.session !== session) return
+        frameStats = m.createVrFrameStats(THREE_, renderer.getContext() as WebGL2RenderingContext)
+        // Left of the HUD, clear of its buttons and of the notice bar.
+        frameStats.mesh.position.set(-0.47, 0, 0)
+        hud.mesh.add(frameStats.mesh)
+      },
+      (e) => logger.warn('[VR] frame stats did not load:', e),
+    )
+  }
+
   // --- Render loop ---
   //
   // HUD + Place button follow the globe via these offsets — so when
@@ -1225,6 +1392,13 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
 
   const hudOffset = new THREE_.Vector3(0, -0.65, 0.15)
   const placeOffset = new THREE_.Vector3(0, -0.5, 0.15)
+  // The AR Place button sits just above the HUD; the data notice's
+  // text panel, which opens over the HUD, starts above it, so the
+  // button stays in sight and in reach while the text is open.
+  if (placement) {
+    const placeHeight = (placement.placeButtonMesh.geometry as THREE.PlaneGeometry).parameters.height
+    hud.setNoticePanelFloor(placeOffset.y - hudOffset.y + placeHeight / 2 + 0.015)
+  }
   const browseOffset = new THREE_.Vector3(0.7, 0, 0.3)
   /**
    * Tour-control strip sits just below the dataset HUD, close
@@ -1234,6 +1408,14 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
    * panels don't overlap even when the user has zoomed the globe.
    */
   const tourControlsOffset = new THREE_.Vector3(0, -0.80, 0.15)
+  /** How far below the HUD's centre the strip sits with no data
+   *  notice bar: the two offsets' difference, 0.15 m. */
+  const tourStripBelowHud = hudOffset.y - tourControlsOffset.y
+  /** How far above the HUD's centre the AR Place button sits with no
+   *  volume strip: 0.15 m. */
+  const placeAboveHud = placeOffset.y - hudOffset.y
+  /** The HUD's own down axis, reused per frame. */
+  const hudDown = new THREE_.Vector3()
   /** Scratch reused per-frame for position math; avoids GC churn. */
   const scratchPos = new THREE_.Vector3()
   /** Scratch vector reused every frame by the billboard-lookAt block below. */
@@ -1330,10 +1512,16 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
     }
     lastBrowseVisible = browseVisibleNow
 
+    // The primary globe's 3D volume, if any, and its disclosure strip,
+    // shown while the last frame drew the volume.
+    const primaryVolume = ctx.getPanelVolume(ctx.getPrimaryIndex())
+    syncVolume(primaryVolume)
+    const volumeShown = primaryVolume !== null && volume !== null && volume.drawing
+
     // HUD reflects the latest app state every frame. setState is
     // internally debounced — it only redraws when a field changes.
     active.hud.setState({
-      datasetTitle: ctx.getDatasetTitle(),
+      datasetTitle: ctx.getDatasetTitle() ?? (volumeShown ? primaryVolume.title : null),
       isPlaying: ctx.isPlaying(),
       hasVideo: ctx.hasVideoDataset(),
       isMuted: ctx.isMuted(),
@@ -1342,6 +1530,8 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
       browseOpen: active.browse.isVisible(),
       probeReadout: readVrProbe(active.interaction, ctx, now),
       notice: loadingHandover.dataMissing ? dataNotLoadedNotice : null,
+      dataNotices: hudNoticeEntries(ctx, panelCount, now),
+      volumeLabel: volumeShown ? primaryVolume.label : null,
     })
 
     // Tour strip mirrors the engine state. Always poll; the strip's
@@ -1452,12 +1642,25 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
       active.browse.mesh.lookAt(scratchCamPos)
     }
     if (active.tourControls.isVisible()) {
-      scratchPos.copy(active.scene.globe.position).add(tourControlsOffset)
+      // Below the HUD along the HUD's own down axis, which tilts with
+      // it toward the viewer, and further down by as much as the data
+      // notice bar reaches (`vrDataNotice.ts`; 0 while there is none).
+      // The bar hangs in the HUD's frame, so a drop in world y alone
+      // shrinks seen from above, and a standing viewer saw the strip's
+      // top under the bar, where the strip, picked first, took presses
+      // meant for "Read full notice". With no bar and a level HUD this
+      // is the old globe + tourControlsOffset.
+      hudDown.set(0, -1, 0).applyQuaternion(active.hud.mesh.quaternion)
+      scratchPos.copy(active.hud.mesh.position).addScaledVector(hudDown, tourStripBelowHud + active.hud.noticeBarDrop())
       active.tourControls.mesh.position.copy(scratchPos)
       active.tourControls.mesh.lookAt(scratchCamPos)
     }
     if (active.placement) {
-      scratchPos.copy(active.scene.globe.position).add(placeOffset)
+      // Above the HUD along its own up axis, and higher by as much as the
+      // volume strip rises above it (0 while there is none). With no strip
+      // and a level HUD this is the old globe + placeOffset.
+      hudDown.set(0, -1, 0).applyQuaternion(active.hud.mesh.quaternion)
+      scratchPos.copy(active.hud.mesh.position).addScaledVector(hudDown, -(placeAboveHud + active.hud.stripRise()))
       active.placement.placeButtonMesh.position.copy(scratchPos)
       active.placement.placeButtonMesh.lookAt(scratchCamPos)
     }
@@ -1466,6 +1669,21 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
     // pulses, fade-out tween, progress bar ease) — only while the
     // loading group is still alive.
     active.loading?.update(delta)
+
+    // The volume's march, at half resolution per eye, from this frame's
+    // eyes and the globe as it now stands; the composite in the scene
+    // draws it over the globe in the render below (`vrVolume.ts`).
+    if (volume) {
+      active.renderer.xr.updateCamera(active.camera)
+      frameStats?.beginMarch()
+      const drew = volume.march(active.renderer.xr.getCamera().cameras, active.scene.globe, GLOBE_RADIUS)
+      frameStats?.endMarch()
+      frameStats?.setMarch(drew ? { ...volume.marchSize, steps: volume.steps } : null)
+    } else {
+      frameStats?.setMarch(null)
+    }
+    frameStats?.frame(now)
+
     active.renderer.render(active.scene.scene, active.camera)
   })
 
@@ -1507,6 +1725,7 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
     // clear it or the next session opens showing the last session's
     // number until the first sample lands.
     resetVrProbe()
+    resetHudNotices()
     // Resolve any in-flight flyTo so awaiting callers don't hang
     // after the session ends (tour engine's execFlyTo, chat's
     // onFlyTo handler).
@@ -1550,6 +1769,10 @@ export async function enterImmersive(mode: VrMode, ctx: VrSessionContext): Promi
     if (a.hitTestSource) {
       try { a.hitTestSource.cancel() } catch { /* already cancelled */ }
     }
+    volume?.dispose()
+    volume = null
+    frameStats?.dispose()
+    frameStats = null
     a.scene.dispose()
     a.renderer.dispose()
     a.renderer.domElement.remove()

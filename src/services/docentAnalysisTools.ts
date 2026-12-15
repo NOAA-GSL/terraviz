@@ -231,6 +231,11 @@ export interface ProbeValueResult {
   valueText?: string
   error?: string
   dataset?: string
+  /** The id of the dataset the frame came from, for the app's own
+   *  data-notice caveat under the reply (`chatNotice.ts`). Never sent
+   *  to the model: it is not on the model's list of fields
+   *  (`docentModelFields.ts`). */
+  datasetId?: string
   /** Which frame this measures. These datasets are animations — an
    *  85-frame forecast for the shipped rows — so a value without a time
    *  is a claim about an unnamed instant. Sourced from the same label
@@ -274,6 +279,7 @@ export function executeProbeValue(
   return {
     ok: true,
     dataset: frameDatasetTitle(options),
+    ...(options.datasetId ? { datasetId: options.datasetId } : {}),
     ...(frameTime ? { frameTime } : {}),
     lat: roundCoord(lat),
     lon: roundCoord(lon),
@@ -350,14 +356,20 @@ export interface SummarizeRegionResult {
   distributionText?: string
   error?: string
   dataset?: string
+  /** The id of the dataset the frame came from, for the app's own
+   *  data-notice caveat under the reply (`chatNotice.ts`). Never sent
+   *  to the model: it is not on the model's list of fields
+   *  (`docentModelFields.ts`). */
+  datasetId?: string
   /** Which frame this measures. These datasets are animations — an
    *  85-frame forecast for the shipped rows — so a value without a time
    *  is a claim about an unnamed instant. Sourced from the same label
    *  the globe shows, so the answer and the screen agree. */
   frameTime?: string
   region?: string
-  /** Not sent to the model — consumed by `docentService` to decide
-   *  whether the Analyze chip can be offered for this answer. */
+  /** Not sent to the model (`docentModelFields.ts`) — consumed by
+   *  `docentService` to decide whether the Analyze chip can be offered
+   *  for this answer. */
   scope?: ResolvedScope
   units?: string
   mean?: number
@@ -404,6 +416,7 @@ export function executeSummarizeRegion(
   return {
     ok: true,
     dataset: frameDatasetTitle(options),
+    ...(options.datasetId ? { datasetId: options.datasetId } : {}),
     ...(frameTime ? { frameTime } : {}),
     region: scope.label,
     scope: scope.scope,
@@ -446,14 +459,20 @@ export interface FindExtremumResult {
   valueText?: string
   error?: string
   dataset?: string
+  /** The id of the dataset the frame came from, for the app's own
+   *  data-notice caveat under the reply (`chatNotice.ts`). Never sent
+   *  to the model: it is not on the model's list of fields
+   *  (`docentModelFields.ts`). */
+  datasetId?: string
   /** Which frame this measures. These datasets are animations — an
    *  85-frame forecast for the shipped rows — so a value without a time
    *  is a claim about an unnamed instant. Sourced from the same label
    *  the globe shows, so the answer and the screen agree. */
   frameTime?: string
   region?: string
-  /** Not sent to the model — consumed by `docentService` to decide
-   *  whether the Analyze chip can be offered for this answer. */
+  /** Not sent to the model (`docentModelFields.ts`) — consumed by
+   *  `docentService` to decide whether the Analyze chip can be offered
+   *  for this answer. */
   scope?: ResolvedScope
   kind?: 'max' | 'min'
   /** Present when the extremum lands on the top of the colour scale.
@@ -471,7 +490,8 @@ export interface FindExtremumResult {
   value?: number
   units?: string
   /** The value, its units and any "at least", short enough for a map
-   *  pin. Not sent to the model — it has `valueText`. */
+   *  pin. Not sent to the model (`docentModelFields.ts`) — it has
+   *  `valueText`. */
   pinLabel?: string
   precision?: string
 }
@@ -552,6 +572,7 @@ export function executeFindExtremum(
   return {
     ok: true,
     dataset: frameDatasetTitle(options),
+    ...(options.datasetId ? { datasetId: options.datasetId } : {}),
     ...(frameTime ? { frameTime } : {}),
     region: scope.label,
     scope: scope.scope,

@@ -10,13 +10,15 @@
 //   The source:  https://github.com/zyra-project/terraviz
 //
 // WHAT THIS SCRIPT DOES
-// It is one of the exhibit's four scripts, and the one that says what the
+// It is one of the exhibit's five scripts, and the one that says what the
 // globe shows. terraviz-exhibit.lsl tells it what that is after every
 // change. From the node it reads the dataset's card, a reply of at most
 // 2 KB that the node writes for the exhibit, its text already plain and
 // cut to fit (/api/exhibit/v1/datasets/<id>), and from it keeps two things:
 // - The hover text over the globe, kept short, in this order:
 //     the title
+//     the dataset's data notice label, such as "RESEARCH PURPOSES ONLY",
+//       when the node's operator gave it one
 //     the date: exact when paused, every couple of seconds while playing,
 //       and the dataset's range when the clip's length isn't known
 //     the telemetry notice, "Counts anonymous use:" and the privacy
@@ -27,8 +29,23 @@
 //   Hover text holds 254 bytes. The title and the credit share what the
 //   other lines leave, the title keeping at least 32 bytes and the credit
 //   48 where both fit, the title's first where they don't, and either is
-//   cut with "..." when it has to be. Nothing else is cut, so the notice
-//   is never lost.
+//   cut with "..." when it has to be. Nothing else is cut, so neither
+//   notice is lost, except that the data notice's label is cut so the
+//   title keeps its 32 bytes, which takes a label of 40 characters in a
+//   script of three bytes each with every other line up. The label is
+//   counted before the credit's 48, so a long one with every other line
+//   up leaves the credit less, or none: the credit is whole in About.
+//   While a kiosk screen linked to the globe shows its page
+//   (terraviz-exhibit-kiosk.lsl), the date and the credit are left out,
+//   since the screen shows them in full, and the date stops being worked
+//   out every couple of seconds. The title stays, for a visitor whose
+//   viewer shows no media. This script asks whether a kiosk is there when
+//   it starts and when a prim is linked or unlinked, and the kiosk
+//   answers once its face has taken the page. The kiosk answers each of
+//   the globe's states too, and the date and the credit come back when
+//   one goes unanswered for ten seconds, or the kiosk says its screen
+//   couldn't take it, so a stopped or deleted kiosk script can't leave
+//   them missing beside a screen that has fallen behind.
 // - "About", from the touch menu. If the globe holds a notecard named by
 //   the dataset's id, the visitor is given it. Otherwise they get the
 //   abstract, the full credit, the licence and a link to the dataset's
@@ -36,6 +53,12 @@
 //   500 characters of the abstract are given, which cuts most of them,
 //   and the link has the rest. A node from 27 October 2026 on sends no
 //   more than those.
+//   A dataset with a data notice has it said first, after the title and
+//   before the notecard or the abstract: the label, then the operator's
+//   text whole. The abstract then gets what the notice leaves of those 500
+//   characters, or none when that is under 100, so About gives at most
+//   640 characters of them, against 500 before. A notice whose text the
+//   card had no room for is said as its label and where to read it.
 //
 // A DATE is the dataset's start time plus the share of its span that the
 // clip has played, the arithmetic of the app's videoTimeToDate. How it is
@@ -65,7 +88,7 @@
 // in, and this script has little room to spare while it reads a card (63
 // KB of 64 in-world on 27 October 2026, with a card filled to 2 KB).
 //
-// The owner can ask "/9 memory": each of the four scripts says how much
+// The owner can ask "/9 memory": each of the five scripts says how much
 // of its 64 KB it uses, and this one also says the most it has used while
 // reading a card or answering "About", which are when it needs the most.
 
@@ -76,6 +99,7 @@ integer MSG_CONTROL = 271002;  // visitors or info to globe: a control, for the 
 integer MSG_HELLO   = 271003;  // any to globe: say the state again (a script reset)
 integer MSG_TALK    = 271004;  // visitors to info: "1" during a talk, "0" otherwise
 integer MSG_ABOUT   = 271005;  // visitors to info: tell the key about what the globe shows
+integer MSG_KIOSK   = 271012;  // info and kiosk: "?" asks whether a kiosk is linked, "here" says one shows the state, "away" that it doesn't
 
 // A card's budget, in bytes. The node keeps every card within it, so a
 // card arrives whole, and a reply cut short isn't one. A request reads one
@@ -84,9 +108,12 @@ integer MSG_ABOUT   = 271005;  // visitors to info: tell the key about what the 
 // is the largest thing this script holds.
 integer CARD_MAX = 2048;
 integer TRIES = 4;             // asks for one dataset's card, a failed one or one the node said to repeat
-integer ABSTRACT_MAX = 500;    // characters of an abstract kept for "About"; the link has the rest
+integer WAIT_CARD = 15;        // seconds About holds a notecard back for the card, and its notice, after a choice
+integer ABSTRACT_MAX = 500;    // characters of an abstract and a data notice's text kept for "About"; the link has the rest
+integer ABSTRACT_MIN = 100;    // fewer characters than this left for the abstract, after a notice, gives none
 integer PIECE = 1000;          // bytes of a chat piece; a chat line holds 1024
 float   TICK = 2.0;            // how often a playing clip's date is worked out again
+integer KIOSK_WAIT = 10;       // seconds a kiosk has to answer a state before the floating text takes the date and credit back
 integer MIN_CREDIT = 48;       // bytes the credit keeps when the hover text is full
 integer MIN_TITLE = 32;        // bytes the title keeps, first, when there isn't room for both
 
@@ -113,6 +140,9 @@ integer gPaused;
 integer gTelemetry;
 string  gNode;
 integer gTalk;
+integer gKiosk;        // a linked kiosk shows the page, with the date and the credit in full
+integer gKioskBy;      // when a kiosk that hasn't answered the globe's latest state counts as gone; 0 when none is awaited
+integer gPrims;        // the object's prims, not counting anyone sitting on it
 
 // What the node's card says about it.
 string  gFor;          // the dataset the fields below describe
@@ -133,10 +163,13 @@ string  gWho;          // the credit
 string  gSpdx;         // the licence's SPDX id
 string  gLicText;      // the licence's statement and address
 string  gAbstract;
+string  gLabel;        // the data notice's label, or "" for a dataset without one
+string  gNotice;       // its text, or "" when there is none or the card had no room for it
 integer gCut;          // the node cut a value short, or this script cut the abstract
 
 key     gReq;
 integer gTries;
+integer gAskedAt;      // when the dataset shown was chosen, for WAIT_CARD
 integer gRetryAt;
 
 string  gShown;        // the hover text as last set
@@ -430,6 +463,7 @@ hover()
     string title = called();
     string credit = LIVE_CREDIT;
     string stamp = "";
+    string label = "";
     if (gDataset == "") title = LIVE_LINE;
     else
     {
@@ -440,8 +474,14 @@ hover()
             if (gWho != "" && lic != "") credit = "Credit: " + gWho + " · " + lic;
             else if (gWho != "" || lic != "") credit = "Credit: " + gWho + lic;
             stamp = date();
+            if (gLabel != "") label = "\n" + gLabel;
         }
     }
+    // A kiosk shows the date and the credit in full, so they are left out
+    // here. The title stays, and a notice's label with it, though the
+    // kiosk shows the notice too, for a visitor whose viewer shows no
+    // media; and so does what the kiosk doesn't say.
+    if (gKiosk) { stamp = ""; credit = ""; }
     string tail = "";
     if (stamp != "") tail += "\n" + stamp;
     if (gTelemetry) tail += "\nCounts anonymous use: " + gNode + "/privacy";
@@ -451,6 +491,13 @@ hover()
 
     integer avail = 254 - bytes(tail) - bytes(end);
     if (credit != "") avail -= 1;
+    // The data notice's label is cut only so the title keeps its least.
+    // It comes before the credit's floor: the credit is whole in About.
+    if (label != "")
+    {
+        label = fit(label, avail - MIN_TITLE);
+        avail -= bytes(label);
+    }
     integer t = bytes(title);
     integer c = bytes(credit);
     if (t + c > avail)
@@ -464,7 +511,7 @@ hover()
         title = fit(title, keepT);
         credit = fit(credit, avail - bytes(title));
     }
-    string s = title + tail;
+    string s = title + label + tail;
     if (credit != "") s += "\n" + credit;
     s += end;
     if (bytes(s) > 254) s = fit(s, 254);
@@ -473,12 +520,12 @@ hover()
     llSetText(s, <1.0, 1.0, 1.0>, 1.0);
 }
 
-// The timer runs while a clip's date moves, and while a request waits to
-// be made again.
+// The timer runs while a clip's date moves in the hover text, while a
+// request waits to be made again, and while a kiosk's answer is awaited.
 pace()
 {
-    integer moving = gDataset != "" && !gPaused && gDated && gLen > 0 && gFor == gDataset;
-    if (moving || gRetryAt) llSetTimerEvent(TICK);
+    integer moving = !gKiosk && gDataset != "" && !gPaused && gDated && gLen > 0 && gFor == gDataset;
+    if (moving || gRetryAt || gKioskBy) llSetTimerEvent(TICK);
     else llSetTimerEvent(0.0);
 }
 
@@ -582,7 +629,12 @@ card(string b, integer cut)
     if (kind == "tour") { unshowable("is a tour, which drives the full app rather than a globe"); return; }
     if (llJsonGetValue(b, ["showable"]) != JSON_TRUE || (kind != "video" && kind != "image"))
     {
-        unshowable("is a dataset (" + kind + ") the page can't show");
+        string why = "is a dataset (" + kind + ") the page can't show";
+        // The node says when the reason is its setting for data notices.
+        if (llJsonGetValue(b, ["noticeRefused"]) == JSON_TRUE)
+            why = "has a data notice, and " + gNode + " keeps datasets with one off its output page "
+                + "(its operator sets that under Data notices in the publisher portal)";
+        unshowable(why);
         return;
     }
     gChose = NULL_KEY;   // it can be shown, so nobody needs telling
@@ -595,15 +647,28 @@ card(string b, integer cut)
     gLicText = value(b, "licenseText");
     // A JSON true reads as JSON_TRUE: (integer) of it is 0.
     gCut = llJsonGetValue(b, ["truncated"]) == JSON_TRUE;
+    // The data notice, said first in About and never cut. The node sends
+    // the label alone, and says it cut something, when the text didn't fit.
+    gLabel = value(b, "noticeLabel");
+    gNotice = value(b, "noticeText");
+    // The abstract gets what the notice's text leaves of ABSTRACT_MAX, so
+    // About gives at most the notice and its label over the 500 it gave
+    // before notices, in a script with little room to spare (the README's
+    // memory notes; smoke step 12 reads it with the longest notice).
+    integer room = ABSTRACT_MAX - llStringLength(gNotice);
     gAbstract = value(b, "abstract");
-    if (llStringLength(gAbstract) > ABSTRACT_MAX)
+    if (gAbstract != "" && llStringLength(gAbstract) > room)
     {
-        // At a space in the last half, where there is one, as the node cuts.
-        integer sp = ABSTRACT_MAX;
-        while (sp > ABSTRACT_MAX / 2 && llOrd(gAbstract, sp) != 32) --sp;
-        if (sp <= ABSTRACT_MAX / 2) sp = ABSTRACT_MAX;
-        gAbstract = llStringTrim(llGetSubString(gAbstract, 0, sp - 1), STRING_TRIM_TAIL) + "...";
         gCut = TRUE;
+        if (room < ABSTRACT_MIN) gAbstract = "";
+        else
+        {
+            // At a space in the last half, where there is one, as the node cuts.
+            integer sp = room;
+            while (sp > room / 2 && llOrd(gAbstract, sp) != 32) --sp;
+            if (sp <= room / 2) sp = room;
+            gAbstract = llStringTrim(llGetSubString(gAbstract, 0, sp - 1), STRING_TRIM_TAIL) + "...";
+        }
     }
     list a = instant(value(b, "startTime"));
     list e = instant(value(b, "endTime"));
@@ -663,6 +728,14 @@ say(key av, string text)
     }
 }
 
+// The data notice as About says it: the label, then the operator's text,
+// or, when the card had no room for the text, where to read it.
+string notice(string link)
+{
+    if (gNotice != "") return gLabel + "\n" + gNotice;
+    return gLabel + ": the full notice is at " + link;
+}
+
 about(key av)
 {
     // A visitor pressing About twice is answered once.
@@ -681,6 +754,22 @@ about(key av)
         integer perms = llGetInventoryPermMask(gDataset, MASK_OWNER);
         if ((perms & PERM_COPY) && ((perms & PERM_TRANSFER) || av == llGetOwner()))
         {
+            // The notecard is the owner's and may not carry the notice, so
+            // it waits for the card: given first, a notice the card brought
+            // a moment later would never reach this visitor. Their next
+            // press is answered, inside the ten seconds as well. The wait
+            // is by the clock, not the tries, which a node that sends no
+            // card stretches to minutes and a lost reply to forever.
+            if (!gHaveRec && llGetUnixTime() - gAskedAt < WAIT_CARD)
+            {
+                gLastAbout = NULL_KEY;
+                say(av, "Still reading about " + title + ". Choose About again in a moment.");
+                return;
+            }
+            // Still no card: its page (gPage until a card says otherwise),
+            // which carries any notice.
+            if (!gHaveRec) say(av, title + ". More about it: " + gNode + gPage);
+            else if (gLabel != "") say(av, notice(gNode + gPage));
             llRegionSayTo(av, 0, "Here is a notecard about " + title + ".");
             llGiveInventory(av, gDataset);
             return;
@@ -703,6 +792,7 @@ about(key av)
     list lines = [title];
     string r = range();
     if (r != "") lines = [title + " (" + r + ")"];
+    if (gLabel != "") lines += [notice(link)];
     if (gAbstract != "") lines += [gAbstract];
     if (gWho != "") lines += ["Credit: " + gWho];
     string lic = llStringTrim(gSpdx + " " + gLicText, STRING_TRIM);
@@ -738,10 +828,12 @@ forget()
     gPage = "/dataset/" + gDataset;
     gCardTitle = "";
     gWho = ""; gSpdx = ""; gLicText = ""; gAbstract = "";
+    gLabel = ""; gNotice = "";
     gCut = FALSE;
     gTries = 0;
     gRetryAt = 0;
     gReq = NULL_KEY;
+    gAskedAt = llGetUnixTime();
 }
 
 default
@@ -751,6 +843,8 @@ default
         llListen(CHAN, "", llGetOwner(), "");
         llSetText("", <1.0, 1.0, 1.0>, 1.0);
         gShown = "";
+        gPrims = llGetObjectPrimCount(llGetKey());
+        llMessageLinked(LINK_SET, MSG_KIOSK, "?", NULL_KEY);
         llMessageLinked(LINK_THIS, MSG_HELLO, "", NULL_KEY);
     }
 
@@ -767,11 +861,40 @@ default
             if (gReq) { gReq = NULL_KEY; later(10); }
             pace();
         }
+        // A prim linked or unlinked, which may be a kiosk: the full text
+        // comes back until a kiosk says it is still here. Someone sitting
+        // down or standing up changes the links too, and the prims not at all.
+        if (c & CHANGED_LINK)
+        {
+            integer prims = llGetObjectPrimCount(llGetKey());
+            if (prims != gPrims)
+            {
+                gPrims = prims;
+                gKiosk = FALSE;
+                gKioskBy = 0;
+                llMessageLinked(LINK_SET, MSG_KIOSK, "?", NULL_KEY);
+                hover();
+                pace();
+            }
+        }
     }
 
     link_message(integer sender, integer n, string str, key id)
     {
         if (n == MSG_TALK) { gTalk = str == "1"; hover(); return; }
+        // A kiosk answers the globe's states, the latest of each burst:
+        // "here" once its screen shows it, "away" when its screen can't. The
+        // "?" is this script's own.
+        if (n == MSG_KIOSK)
+        {
+            if (str == "?") return;
+            integer was = gKiosk;
+            gKiosk = str == "here";
+            gKioskBy = 0;
+            if (gKiosk != was) hover();
+            pace();
+            return;
+        }
         if (n == MSG_ABOUT)
         {
             llScriptProfiler(PROFILE_SCRIPT_MEMORY);
@@ -805,6 +928,13 @@ default
             fetch();
         }
         else if (id) moved(id);
+        // A kiosk that doesn't answer this state in time has stopped, or its
+        // script is gone, and its screen will fall behind: the date and the
+        // credit come back. The wait starts at the first state unanswered,
+        // so a stream of states can't put it off; an answer to an earlier
+        // state ends it too, so a kiosk that stops in the second or two an
+        // answer takes is noticed at the state after.
+        if (gKiosk && !gKioskBy) gKioskBy = llGetUnixTime() + KIOSK_WAIT;
         hover();
         pace();
     }
@@ -852,6 +982,11 @@ default
         {
             gRetryAt = 0;
             fetch();
+        }
+        if (gKioskBy && llGetUnixTime() >= gKioskBy)
+        {
+            gKiosk = FALSE;
+            gKioskBy = 0;
         }
         hover();
         pace();

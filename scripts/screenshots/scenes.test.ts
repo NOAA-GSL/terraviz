@@ -9,11 +9,26 @@ describe('screenshot scene manifest', () => {
   // A budget, not a rule about coverage: CLAUDE.md asks for a scene
   // per UI surface, and every scene costs capture time on every PR.
   // Raised from 40 to 45 for the first-use voice notice, a privacy
-  // disclosure whose strings translators need to see in place. Raise
-  // it again deliberately, not to make room by default.
+  // disclosure whose strings translators need to see in place, and to
+  // 47 for the two data-notice surfaces of the publisher portal (the
+  // dataset form's field and Node profile's library card, Phase 1c):
+  // both sit behind a step or a click the existing scenes never take,
+  // and their wording is what an admin approves for every visitor.
+  // The datasets list's column and filter ride on publish-datasets,
+  // and the drawer and filtered list are covered by smoke instead.
+  // Raised to 48 for the output page's data-notice caption (Phase 1d):
+  // the one notice surface outside the main app, on a page no other
+  // scene opens, and the wording a sphere or a Second Life screen shows.
+  // Raised to 49 for the Second Life exhibit's kiosk page
+  // (`/output/kiosk`), a page of its own that no other scene opens.
+  // Raised to 50 for Orbit's data-notice line under a reply (Phase 3a):
+  // it appears only after a conversation offers a noticed dataset, a
+  // step no other scene takes, and its wording is what a visitor reads
+  // beside the answer.
+  // Raise it again deliberately, not to make room by default.
   it('covers the high-traffic surface within the scene budget', () => {
     expect(scenes.length).toBeGreaterThanOrEqual(15)
-    expect(scenes.length).toBeLessThanOrEqual(45)
+    expect(scenes.length).toBeLessThanOrEqual(50)
   })
 
   it('every scene has a unique name', () => {
