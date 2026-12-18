@@ -478,6 +478,324 @@ index stores only the title. No such view exists:
   index would need the notice stored at download time, and a stored
   catalog already has it.
 
+**Phase 3a implemented 2026-12-13** (Orbit), the first half of
+[Phase 3](#phase-3--orbit-and-vr), which now letters its steps 3a
+Orbit and 3b VR. Where the code settled something, or differs from
+[the Orbit section](#orbit-phase-3):
+- **The line opens the text in the reply, not the strip.** The section
+  had "**Read it**" expand the strip. An offered dataset is not on the
+  globe, so the strip holds no notice for it; and for one that is,
+  opening the strip under Orbit is what closes Orbit where the two do
+  not both fit (question 26), taking the visitor out of the
+  conversation they were reading. So the line is a disclosure button,
+  as the strip's is, and the operator's text opens under it in its own
+  language and direction. The strip is unchanged and still shows a
+  loaded dataset's notice as before.
+- **The strip's words, nothing new to translate.** The line is the
+  icon, the label and "· for HRRR Smoke", then "Read full notice": the
+  way the strip names a notice that is not the header's, with the same
+  strings (`dataNotice.forDataset`, `dataNotice.toggle.*`). The
+  section's "this dataset carries a notice" sentence was not needed
+  once the line names the dataset, and a reply that offers three
+  datasets would have needed three of it. One line per wording, naming
+  every dataset in the reply that carries it.
+- **Which datasets, read from the app's own actions.** Load and Load
+  frame buttons, a measurement card's dataset, and the ones no action
+  names, which the reply now records (`noticeDatasetIds`): a dataset
+  it loaded by itself (the `auto-load` path names none in its
+  actions), and those whose actions the chat removes when the visitor
+  presses Load, so the line outlives the press. A reply that only
+  mentions a dataset in its prose, or one whose measurement the tool
+  refused, gets no line: the app cannot tell which dataset prose
+  means, and a refused reading has no card. The card
+  gains `datasetId`, taken from the measured frame's own options, never
+  from app state, for the reason the card's `dataset` title already
+  is; `docentService` strips it before the result goes to the model,
+  since an internal id in model input invites the model to print it. A
+  card saved in a session before this names no dataset and draws no
+  line, rather than guessing. All three analysis tools reach the card,
+  `probe_value` included.
+- **Load buttons say the label.** A Load button in a reply for a
+  noticed dataset is named "Load HRRR Smoke. Notice: RESEARCH PURPOSES
+  ONLY", as the "Right now" card's is (`dataNotice.loadWithLabel`).
+  A Load frame button does not: its name is built from the frame's
+  display name by another template, and naming the notice there would
+  need a new string. The line under the reply names it either way.
+- **Accessibility, as reviewed.** The text opens inside the chat's
+  `role="log"`, so a screen reader reads it out as it opens; that is
+  what the press asked for, and is kept. A button's name is one
+  string in one language, so the label's `lang` does not reach it,
+  though the visible label and the opened text keep theirs. The chat
+  replaces its whole log at the end of every reply, and rewrites a
+  streaming reply's text and actions on every token (both older than
+  this phase), so the line keeps its own open state, puts focus back
+  without scrolling on the button a redraw replaced, stops the chat
+  scrolling to the bottom while a line has focus, and is swapped
+  during streaming only when it changed. In Windows high-contrast
+  mode the icon takes the button's colour. Not checked with a real
+  screen reader (NVDA, JAWS, VoiceOver).
+- **Found, not fixed here: the strip wraps badly at large text.** At
+  200 % text the strip's label can break mid-word in a narrow panel,
+  the defect the review found in the first draft of the chat line,
+  which wraps by word and lets its action move to the next line
+  instead. The strip is Phase 1b's and unchanged here. *Fixed in the
+  [Phase 3 follow-ups](#phase-3-follow-ups).*
+- **Screenshot budget 49 to 50** (the maintainer, 2026-12-14) for
+  `data-notice-orbit`: Orbit's reply offering the noticed fixture
+  dataset, with its line opened to the operator's text. Orbit's
+  search and the model's reply are stubbed (`orbitNoticeFixtures`),
+  because the catalog fixtures' trailing passthrough would otherwise
+  send both through the dev server's proxy to the live node.
+- **Hardening left for later.** `docentService` removes named fields
+  from a result before it goes to the model. Listing the fields the
+  model may see, rather than those it may not, would keep a field
+  added later out by default; the security review suggested it, and
+  it is wider than this phase.
+- **The prompt is unchanged**, so the Communications Clearance route
+  for a prompt change does not fire, and no new LLM call is made.
+- **Spoken replies say the short version** (the maintainer,
+  2026-12-14: "read the short version and indicate somehow more
+  information is available"). When Orbit's voice reads a reply as it
+  arrives (Speak replies aloud, which a hands-free exhibit runs with),
+  it then says "Please note:" and each notice's label and datasets,
+  the words the line's button is named with
+  (`dataNotice.spokenInChat`), and once after them where the full
+  text is, naming the button by its visible words: "For the full
+  text, look below my answer on the screen and choose Read full
+  notice." (`dataNotice.spokenWhere`; the button's name ends the
+  sentence, since a voice gives it no quotation marks). "Please note" keeps the label from being
+  heard as more of Orbit's answer; naming the button keeps the
+  pointer from resting on position alone (WCAG 1.3.3), and lets a
+  voice-control user say it.
+  - **When.** Once per notice and dataset, so a second dataset under a
+    wording already said is named too, since silence would read as
+    "no notice". Again after ten minutes, because an exhibit's
+    conversation is not cleared between visitors, and once a
+    conversation would warn only the first. Ten minutes is the
+    maintainer's, confirmed 2026-12-14. A notice counts as said
+    when its sentence finishes, so one cut off by Stop or a new
+    question is said the next time. A reply's own speak button reads
+    its notices every time, since pressing it asks to hear that reply
+    whole.
+  - **Not read after an answer: the operator's full text.** It can
+    run to several sentences, and a voice saying it after every first
+    answer would be talked over or switched off. A blind visitor at an
+    exhibit without a screen reader therefore could not reach it;
+    *the [Phase 3 follow-ups](#phase-3-follow-ups) read it when a
+    visitor opens the line.* A spoken request ("read the notice") is
+    not handled.
+  - **Language.** The label is said by Orbit's voice, in the voice's
+    language, which need not be the label's.
+  - **Owed on real voices**: how all-capital labels and acronyms
+    (HRRR) are pronounced, and how auto-speak sits beside a screen
+    reader reading the chat's log (two voices, which predates this).
+
+**Phase 3b implemented 2026-12-13** (VR), the second half of
+[Phase 3](#phase-3--orbit-and-vr). Where the code settled something,
+or differs from [the VR section](#vr-phase-3):
+- **A bar under the HUD, not a second line in it.** The section put
+  the label on a second line under the title. With a video loaded the
+  title column is about a third of the HUD wide, too narrow for a
+  40-character label, and a label is never cut, so it would have
+  shrunk to nothing; the value readout also takes that line whenever
+  the controller aims at the globe, which in VR is most of the time.
+  So the notice has a bar of its own, the HUD's full width, riding on
+  the HUD: each notice's icon and label, "· panel 2" in a multi-globe
+  layout, the datasets it covers where the HUD's title does not name
+  them, and "Read full notice" ("Hide full notice" while open) at the
+  end, so the bar says it can be pressed. The whole bar is the press
+  target. It lists up to four notices and counts any more ("+1")
+  beside the action.
+- **Nothing shrinks, nothing is cut.** The first draft shrank the
+  label to fit and ellipsised the panel's last line at its floor; the
+  reviews found that unreadable at the HUD's real distance, which is
+  1.5 to 1.7 m (the session places it from the globe), not the 1 m a
+  comment in `vrHud.ts` gives. The bar's label is now 38 px (about
+  0.75 degrees) and its second lines 32 px, and a label wraps, so the
+  bar grows a line at a time (the comment was corrected in the
+  [Phase 3 follow-ups](#phase-3-follow-ups)). The session moves the tour strip down
+  by as much as the bar reaches, along the HUD's own down axis (it
+  tilts toward the viewer), since a strip overlapping the bar takes
+  presses meant for "Read full notice"; a drop in world height alone
+  still overlapped from a standing viewer's eye.
+- **The text panel opens above the HUD and turns pages.** A press on
+  the panel turns to its next page, and on the last closes it; a mark
+  in its corner says which (an arrow or a cross), with "1/2" when
+  there is more than one page. A notice a page, at the largest of 34,
+  32 and 30 px at which each fits; a notice too long for a page at
+  30 px carries on to more pages, its label repeated on each, rather
+  than going smaller; the datasets it names flow with its text rather
+  than repeating. It stays above the AR Place button, and draws over
+  the browse panel, so a press where the two overlap is the panel's.
+  The bar draws over the browse panel too and takes a press there,
+  giving way only to a tour strip button. It is the tour overlays' pattern (a `CanvasTexture` on a
+  plane), drawn by its own module (`vrDataNotice.ts`), since the
+  overlays' word wrap cuts a word wider than the panel, which is every
+  line of a Chinese or Japanese notice.
+- **Every notice on the globes, not only the primary's.** The HUD
+  speaks for the primary globe, but the section's single line would
+  have left a secondary globe's data without its notice. The bar and
+  panel take what the 2D strip shows (`noticesOnScreen`), the
+  primary's first.
+- **The dataset-missing warning keeps priority**, as the section
+  said: while it shows, the bar is hidden and the panel closed.
+- **Words and direction.** The strip's strings throughout, so nothing
+  new is translated. A canvas has no `dir="auto"`, so the operator's
+  text takes its language's direction where it is right to left, else
+  its first letter's, which is what `auto` does; titles, and a label
+  inside a phrase in the app's language, are isolated as the strip's
+  `<bdi>` isolates them. Lines break where `Intl.Segmenter` finds word
+  boundaries, which covers Chinese, Japanese and Thai, never inside a
+  character, and closing punctuation stays at a line's end. Checked in
+  Chromium with English, unlabelled, Arabic, Thai and Japanese notices
+  across four panels, in a left-to-right and a right-to-left layout;
+  that check caught an English label drifting away from its icon in a
+  right-to-left layout, now fixed.
+- **Not checked on a headset.** Owed before this is called done:
+  whether the bar and panel read comfortably at that distance, the
+  canvas's choice of Chinese and Japanese glyphs (it sets `ctx.lang`
+  where the browser supports it), how the isolate characters render,
+  and how often a press meant for Exit VR lands on the bar.
+- **Open question: the first sight of a notice in VR.** In 2D the
+  strip opens expanded the first time this browser meets a wording,
+  and remembers the wording as seen. When a dataset is loaded from
+  VR's browse panel, the strip still does that, behind the headset
+  view, so the first sight is spent where the visitor cannot see it;
+  the VR panel never opens on its own. Opening the VR panel on a
+  wording's first sight would fix that; it is left for Eric to decide,
+  since an unasked panel over the globe is its own cost. *Decided
+  2026-12-14 (the maintainer): it opens on its own, once per wording;
+  see the [Phase 3 follow-ups](#phase-3-follow-ups).*
+- **Found on the way: the value readout did not redraw on its own.**
+  The HUD's change check left the readout out, so a new reading only
+  appeared when something else on the HUD changed. Fixed here, since
+  the bar touched the same check.
+- **A press on the bar or panel counts as a HUD tap** in the existing
+  `vr_interaction` `hud_tap` gesture, which records no action, so
+  notice presses are indistinguishable from play, mute, browse and
+  exit taps in that count; no telemetry was added or changed. Noted
+  beside `hud_tap` in `docs/ANALYTICS_QUERIES.md`. *From 2026-12-14 a
+  notice press is its own `notice_tap`; see the
+  [Phase 3 follow-ups](#phase-3-follow-ups).*
+
+<a id="phase-3-follow-ups"></a>
+**Phase 3 follow-ups implemented 2026-12-14**, on the maintainer's
+answers to the questions 3a and 3b left open (2026-12-14), in one
+change:
+- **The VR panel opens on its own, once per wording.** The first time
+  this browser meets a wording in VR, on a globe whose dataset it is,
+  the text panel opens by itself at that notice's first page; after
+  that the bar's "Read full notice" opens it. The memory
+  of wordings met is VR's own (`sos-data-notice-seen-vr`, the strip's
+  hashed keys under another name), since a dataset loaded from VR's
+  browse panel opens the 2D strip behind the headset and would
+  otherwise spend the first sight there. It waits for the HUD to show,
+  so the loading scene does not spend it, and for the data: not while
+  the HUD says the dataset did not load, and not for a picture still
+  up while another loads, which is the strip's rule too. A dataset
+  counts as the globe's from the moment it is asked for, not when its
+  pixels arrive, again as in the strip: mid-session (a load from VR's
+  browse panel) the panel can open while the previous picture is
+  still showing, and for a load that then fails, since the HUD hears
+  of a failed load only at session start. With several notices new to
+  VR it marks them all as met and opens at the first; the others are
+  on its later pages. It opens during a tour as well, over the lower
+  globe; a tour's own panels draw in their own places.
+- **A notice press is a `notice_tap`.** Presses on the bar and the
+  panel are their own `vr_interaction` gesture value, so `hud_tap` is
+  back to the HUD's buttons. A new value of an existing field, so no
+  positions move and the schema version is unchanged (the
+  maintainer's call), so the window in which `hud_tap` also counted
+  notice presses is recorded beside the gesture in
+  `docs/ANALYTICS_QUERIES.md`. Each value has its own 30-a-minute cap,
+  as every gesture does. It counts presses, not reads, and the panel's
+  first sight now takes none.
+- **Orbit reads the full text when the line is opened.** With Speak
+  replies aloud on, opening a notice's line under a reply has Orbit's
+  voice read the operator's text, a sentence at a time, as written
+  (not through the reply's spoken-form projection). The press asked
+  for it, so it stops whatever the voice was saying, as a reply's own
+  speak button does; closing that line stops it, and closing another
+  does not. Like an answer, it holds the hands-free microphone and
+  ducks the dataset's audio while it speaks (ORBIT_VOICE_PLAN §9.1),
+  and so does a reply's speak button now, which never did: without
+  it, an open mic heard the notice read and sent it as a question,
+  and a line opened while an answer was speaking left the microphone
+  held and the audio ducked after both had finished (found by the
+  code, accessibility and privacy reviews). Copilot's review then
+  found four more, all fixed: a microphone-button capture still open
+  when a read starts is ended, its text left in the input unsent; a
+  new question drops a cancelled read's hold, which a browser that
+  never reports the cancelled sentence would otherwise hold for up to
+  a minute; the cloud voice no longer plays a sentence whose audio was
+  still being made when it was cancelled (true of answers too, before
+  this); and a sentence longer than 300 characters is read in pieces,
+  cut after a clause mark where one falls late enough, since the cloud
+  voice refuses over 2,000 and a peer's notice has no length bound.
+  Clearing the chat stops a read, so it cannot count as said in the
+  next conversation. Read to
+  the end, it
+  counts as said, so the short version is not said again for those
+  datasets for ten minutes. It is read in Orbit's voice and language,
+  as the short version is, which need not be the notice's. Nothing is
+  reported for it: `voice_interaction`'s `trigger` names an answer
+  read on its own or a speak button, and this is neither; and Stop
+  during it is not counted as a barge-in, which means an answer cut
+  short (found by the analytics review, which a first draft got
+  wrong). A screen
+  reader also reads the opened text from the chat's log, so a visitor
+  running both hears it twice, out of step. That is new with this
+  change: before it, opening the line put one voice on it (only a
+  reply was read twice, 3a's note). It is owed in the screen-reader
+  check below.
+- **HUD buttons no longer take a press while the HUD is hidden.** A
+  raycast ignores `visible`, so under the loading scene a press could
+  land on Exit VR, play, mute or browse unseen, and the ray's dot
+  stopped on the hidden HUD. Both now skip it while hidden.
+- **A peer's long label no longer runs off the VR panel.** The panel
+  repeated a notice's label whole on every page it continued on; a
+  reader takes a peer's label longer than the portal's 40 characters,
+  and one taller than a page drew past the panel's foot. A label now
+  flows onto the next page like the text, and a continuing page
+  repeats its first three lines, the last cut with an ellipsis. A
+  label the portal allows is repeated whole, as before.
+- **The strip wraps by word at large text.** The strip's "Read full
+  notice" takes a line of its own, at the end edge, once beside it the
+  labels would be narrower than 10 em (about a dozen letters, in the
+  strip's own text size), and a label breaks inside a word only where
+  that word is wider than the whole line. Checked in Chromium at
+  100, 150 and 200 % text in the 340 px panel: before, 200 % broke
+  every word of "RESEARCH PURPOSES ONLY" and 150 % broke
+  "EXPERIMENTAL"; after, none, with the action on its own line from
+  150 %. The accessibility review then found three things the change
+  had broken or left, all fixed and re-rendered: a dataset title of
+  one long word ("MERRA2_400.tavg1_2d_aer_Nx") ran out of the panel
+  at 200 %, since `break-word` does not count as a break when an
+  inline block sizes itself (it now breaks inside the panel); a
+  translation of "Read full notice" longer than a line ran out of it
+  (it now wraps inside its own line); and in strip mode, where the
+  panel sizes to its content, the default label "Data notice" pushed
+  the action onto a second line at 100 % (a label shorter than 10 em
+  now asks only for its own width, so it stays on one).
+- **Privacy policy.** `docs/PRIVACY.md` now names presses on the VR
+  HUD's buttons and on a data notice among the VR gestures, and the
+  memory of notices already seen (in 2D and in VR) among what stays on
+  the device.
+- **Corrected:** the comment on `HUD_POSITION` in `vrHud.ts`, which
+  gave the HUD's place as 1 m away; the session places it from the
+  globe every frame, about 1.5 to 1.7 m away.
+- **Still owed on a headset**, as for 3b: whether an unasked panel
+  over the globe reads as help or as clutter, and whether visitors
+  can close it. The panel's own close is the cross on its last page,
+  so from an earlier page it takes a press per page, and a grab aimed
+  at the lower globe can land on it; the one-press close is the bar's
+  "Hide full notice", across the HUD. The accessibility review
+  suggests the first press on a panel that opened by itself close it;
+  left for the headset check to decide.
+- **Still owed with a screen reader** (NVDA, JAWS, VoiceOver): opening
+  a line with Speak replies aloud on, where the reader and Orbit read
+  the same text at once (above).
+
 The issue calls it a *disclaimer*. This plan calls the feature a
 **data notice** in code and on the wire. The term covers notices that
 don't disclaim anything (USGS's standard "provisional data, subject to
@@ -1597,7 +1915,7 @@ first ([Phase 0](#phase-0--fix-133)).
 | Concern | Decision |
 |---|---|
 | Role | A disclosure: `<button aria-expanded aria-controls="data-notice-text">`. The full text is a plain region, not a live region |
-| Name | "RESEARCH PURPOSES ONLY. Show the full notice", from the translated template and the operator's label |
+| Name | "RESEARCH PURPOSES ONLY. Show the full notice", from the translated template and the operator's label. As built, the name starts with the button's visible words and ends with its action: "RESEARCH PURPOSES ONLY, panels 2 and 3. Read full notice", with ", for HRRR Smoke" after the panels when the dataset's heading is hidden (see the implementation notes below); Orbit's chat line (Phase 3a) is named the same way |
 | Icon | `aria-hidden` and never the only signal: the label and the accessible name always say what the notice is. Drawn with `currentColor`, so `forced-colors` repaints it with the text |
 | Text | Written with `textContent`, carrying `dir="auto"` and `lang` from the notice (`""` when unset), the way `writeNodeLine` writes the tagline |
 | Announcement | Once per wording per page, with the dataset-loaded announcement: "HRRR Smoke carries a notice: <full text>". After that, the label alone is appended. Never repeated on repaint |
@@ -1645,7 +1963,9 @@ a fixed line rendered by `chatUI`, not an instruction to the model.**
   doesn't fire.
 
 The line itself: "*RESEARCH PURPOSES ONLY* — this dataset carries a notice.
-**Read it**", where the button expands the strip. No new LLM call is
+**Read it**", where the button expands the strip. (As built in 3a, the
+line names the dataset with the strip's own words and opens the text
+in the reply instead: see the 3a entry at the top.) No new LLM call is
 made, so `docs/AGENT_SDK_EVALUATION.md` and
 `docs/LLM_INTEGRATION_OPPORTUNITIES.md` are unaffected.
 
@@ -1657,6 +1977,10 @@ label with its icon. A press on it opens the full text on a
 `CanvasTexture` panel, the pattern `vrTourOverlay` uses. The
 dataset-missing notice keeps priority on its line, since a grey
 placeholder globe is not the data the notice describes.
+
+(As built in 3b, the label has a bar of its own under the HUD rather
+than a second line in it, and every globe's notice is shown; see the
+3b entry at the top.)
 
 ## Publisher portal
 
@@ -2253,6 +2577,15 @@ The app-authored caveat in `chatUI` for load actions and analysis
 results, and the HUD line and text panel in VR, as described above.
 VR waiting until this phase is acceptable to GSL (Shannon, on #548).
 
+- **3a, Orbit.** The app-authored caveat in `chatUI` for load actions
+  and analysis results.
+  *Implemented 2026-12-13; see the 3a entry at the top.*
+- **3b, VR.** The HUD line and text panel.
+  *Implemented 2026-12-13; see the 3b entry at the top.*
+- **Follow-ups**, from the maintainer's answers to 3a's and 3b's open
+  questions. *Implemented 2026-12-14; see the
+  [Phase 3 follow-ups](#phase-3-follow-ups) entry at the top.*
+
 ### Phase 4 — the notice travels with the data
 
 These are the places a visitor takes the data *off* the page, where a
@@ -2624,6 +2957,7 @@ reviewed it.
 | `dataset-form.ts`, `locales/en.json` | `Science Communicator` | 1b, 1c, 4 |
 | The touch's side effects on STAC (`stac-history.ts`, `stac-builders.ts`) | `Scientific Data Steward`, as a follow-up | 1a |
 | `src-tauri/**` (offline index) | `Desktop App Engineer` | 4 |
+| `docentService.ts`, `docentAnalysisTools.ts` (the measurement card's dataset id, kept out of model input) | `AI-Generated Code Security Auditor` | 3 |
 | Any other code | `Code Reviewer` | all |
 
 The WordPress plugin's `src/Contract/*` regeneration follows 1a, with
@@ -2641,5 +2975,5 @@ a check of whether it shows `updatedAt` or syncs with `?since=`.
 | 1c | `src/ui/publisher/components/data-notice-card.ts` | `pages/node-profile.ts`, `dataset-form.ts`, `pages/datasets.ts`, `pages/dataset-detail.ts`, `src/ui/publisher/types.ts`, scenes, fixtures |
 | 1d | `src/output/webNotice.ts` | `src/output/webDataset.ts`, `webOutput.ts`, `output.html`, `output.css`, `_lib/exhibit-reads.ts`, `scripts/second-life-exhibit/terraviz-exhibit-info.lsl` and README, `docs/SECOND_LIFE_COMPAT.md`, `docs/EMBED_URL_GRAMMAR.md`, CLAUDE.md, scenes |
 | 2 | — | whatever first shows mirrored rows |
-| 3 | — | `chatUI.ts`, `vrHud.ts` (and a text panel) |
+| 3 | `chatNotice.ts` (3a); `vrDataNotice.ts` (3b) | `chatUI.ts`, `docentAnalysisTools.ts`, `docentService.ts`, `src/types/index.ts`, `dataNoticeUI.ts`, `chat.css`, `locales/_explanations.json`, `docs/SPA_MODULES.md` (3a); `vrHud.ts`, `vrSession.ts`, `vrInteraction.ts`, `dataNoticeMarkup.ts`, `main.ts`, `docs/SPA_MODULES.md` (3b) |
 | 4 | — | `zipDownloadService.ts`, `downloadDialogUI.ts`, `zip-download.css`, `analyzeExport.ts`, `analyzeUI.ts`, `main.ts`, `shareService.ts`, `toolsMenuUI.ts`, `src-tauri/src/download_manager.rs`, `locales/en.json`, `locales/_explanations.json`, `docs/SPA_MODULES.md`, `docs/DATA_DELIVERY_PLAN.md` (`screenshotService.ts` unchanged: 4a recorded, no code) |

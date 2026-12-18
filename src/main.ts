@@ -2725,6 +2725,9 @@ class InteractiveSphere {
       getDatasetTexture: () => getPanelTexture(this.viewports.getPrimaryIndex()),
       getDatasetTitle: () => this.appState.currentDataset?.title ?? null,
       getDatasetId: () => this.appState.currentDataset?.id ?? null,
+      // The notices the 2D strip shows, every panel's: the HUD's
+      // notice bar draws them (`vrDataNotice.ts`).
+      getDataNotices: () => this.visibleNotices(),
       getDatasetTimeLabel: () => {
         // Compute the label fresh from video.currentTime every call.
         //
@@ -2934,6 +2937,7 @@ class InteractiveSphere {
       },
       getMapViewContext: () => this.renderer?.getViewContext() ?? null,
       getDatasets: () => this.appState.datasets,
+      getDatasetById: (id) => dataService.getDatasetById(id),
       getCurrentDataset: () => this.appState.currentDataset,
       announce: (msg) => this.announce(msg),
       onOpenBrowse: () => this.openBrowsePanel(),

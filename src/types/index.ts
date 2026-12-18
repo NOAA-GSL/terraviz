@@ -548,6 +548,10 @@ export type ChatAction =
       /** The dataset the frame came from, not whatever app state
        *  believes is loaded (see `2ca7417`). */
       dataset?: string
+      /** That dataset's id, from the frame's own options, so the app
+       *  can draw its data notice under the reply (`chatNotice.ts`).
+       *  Absent in a session saved before it was added. */
+      datasetId?: string
     }
   /**
    * Load a single frame from a Phase 3pg image-sequence dataset.
@@ -618,6 +622,12 @@ export interface ChatMessage {
   role: ChatRole
   text: string
   actions?: ChatAction[]
+  /** Datasets the reply offered, loaded or measured that no action on
+   *  it names: one it loaded by itself (an `auto-load`, which has no
+   *  action), and those whose actions the chat removed when the visitor
+   *  pressed Load. Kept so the reply's data notice line stays
+   *  (`chatNotice.ts`). */
+  noticeDatasetIds?: string[]
   timestamp: number
   /** LLM context that produced this response (docent messages only, in-memory only) */
   llmContext?: LLMContextSnapshot
@@ -1215,7 +1225,11 @@ export type TourTaskType = string // closed enum of TourTaskDef.type values; enf
 export type TourOutcome = 'completed' | 'abandoned' | 'error'
 export type VrMode = 'ar' | 'vr'
 export type VrExitReason = 'user' | 'error' | 'session_lost'
-export type VrGesture = 'drag' | 'pinch' | 'thumbstick_zoom' | 'flick_spin' | 'hud_tap'
+/** `hud_tap` is a press on one of the HUD's buttons; `notice_tap` a
+ *  press on the data notice's bar or text panel under and over it
+ *  (`docs/DATA_DISCLAIMER_PLAN.md` Phase 3b), counted apart from
+ *  2026-12-14. */
+export type VrGesture = 'drag' | 'pinch' | 'thumbstick_zoom' | 'flick_spin' | 'hud_tap' | 'notice_tap'
 /** Specular-strength presets surfaced in Tools → Display (§7.2). */
 export type SpecularPreset = 'none' | 'default' | 'comfortable'
 /** `'output'` is every error the output page reports in web mode, its
